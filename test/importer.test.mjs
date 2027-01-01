@@ -418,13 +418,48 @@ test("duplicate Date headers require an explicit column", () => {
 });
 
 test("distinct Date and Value Date headers keep their existing automatic mapping", () => {
-  for (const columns of ["Date,Value Date", "Transaction Date,Value Date", "Value Date,Transaction Date"]) {
+  for (const columns of ["Date,Value Date", "Value Date,Date"]) {
     const csv = `${columns},Description,Amount\n2026-04-01,2026-04-02,Demo,12`;
     const result = importCsv(csv);
     assert.equal(result.mapping.date, 0);
     assert.deepEqual(result.errors, []);
     assert.equal(result.parsed[0].localDate, "2026-04-01");
     assert.equal(result.parsed[0].signedAmountMinor, 1200n);
+  }
+});
+
+test("Transaction Date takes priority over Value Date in either column order", () => {
+  for (const [columns, values, transactionIndex, valueIndex] of [
+    ["Value Date,Transaction Date", "2027-01-02,2027-01-01", 1, 0],
+    ["Transaction Date,Value Date", "2027-01-01,2027-01-02", 0, 1],
+    [" value DATE ,TRANSACTION DATE", "2027-01-02,2027-01-01", 1, 0],
+  ]) {
+    const csv = `${columns},Description,Amount\n${values},Demo,10`;
+    const result = importCsv(csv);
+    assert.equal(result.mapping.date, transactionIndex, columns);
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.parsed[0].localDate, "2027-01-01");
+    assert.equal(result.parsed[0].signedAmountMinor, 1000n);
+    const explicit = importCsv(csv, {
+      mapping: { date: valueIndex, description: 2, amount: 3, dateFormat: "YYYY-MM-DD" },
+    });
+    assert.deepEqual(explicit.errors, []);
+    assert.equal(explicit.mapping.date, valueIndex);
+    assert.equal(explicit.parsed[0].localDate, "2027-01-02");
+    assert.equal(explicit.parsed[0].signedAmountMinor, 1000n);
+  }
+});
+
+test("Value Date alone and other previously preferred date headings remain valid", () => {
+  const valueOnly = importCsv("Value Date,Description,Amount\n2027-01-02,Demo,10");
+  assert.deepEqual(valueOnly.errors, []);
+  assert.equal(valueOnly.mapping.date, 0);
+  assert.equal(valueOnly.parsed[0].localDate, "2027-01-02");
+  for (const heading of ["Date", "Posting Date", "Txn Date"]) {
+    const result = importCsv(`${heading},Value Date,Transaction Date,Description,Amount\n2027-01-03,2027-01-02,2027-01-01,Demo,10`);
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.mapping.date, 0);
+    assert.equal(result.parsed[0].localDate, "2027-01-03");
   }
 });
 

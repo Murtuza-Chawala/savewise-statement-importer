@@ -376,9 +376,12 @@ export function guessMapping(header: string[], sample: string[][]): Partial<Colu
       || /^(transaction|txn|trans|value|posting|credit|debit|booking|book|effective|settlement|payment|due)date(?:time)?$/i.test(name);
   });
   const firstDate = dateColumns.indexOf(true);
+  const namedDate = find(/^(transaction |txn |trans\.? |value |posting )?date$/i);
+  const preferredDate = namedDate !== undefined && /^value date$/i.test(header[namedDate].trim())
+    ? find(/^transaction date$/i) ?? namedDate
+    : namedDate;
   const date = hasDuplicateHeader(header, "date") ? undefined
-    : find(/^(transaction |txn |trans\.? |value |posting )?date$/i)
-    ?? (firstDate === -1 ? undefined : firstDate);
+    : preferredDate ?? (firstDate === -1 ? undefined : firstDate);
   const description = descriptionColumn(header);
   // Exclude identifiers, fees and standalone adjustments when looking for the transaction amount.
   const headingWords = header.map((h) => h.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " "));
